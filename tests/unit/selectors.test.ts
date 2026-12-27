@@ -3,6 +3,7 @@ import {
   ATTR,
   isDirectMessagesPath,
   isExplorePath,
+  isExplorePeoplePath,
   isProfileHref,
   isProfilePath,
   isReelsPath,
@@ -23,6 +24,11 @@ describe('selectors & route helpers', () => {
     expect(isExplorePath('/explore/')).toBe(true);
     expect(isExplorePath('/explore/tags/dev/')).toBe(true);
     expect(isExplorePath('/developer/')).toBe(false);
+
+    expect(isExplorePeoplePath('/explore/people/')).toBe(true);
+    expect(isExplorePeoplePath('/explore/people/suggested/')).toBe(true);
+    expect(isExplorePeoplePath('/explore/search/keyword/')).toBe(false);
+    expect(isExplorePeoplePath('/explore/')).toBe(false);
   });
 
   it('never uses obfuscated class selectors or English text matchers', () => {

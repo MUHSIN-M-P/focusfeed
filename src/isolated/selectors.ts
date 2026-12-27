@@ -83,6 +83,11 @@ export function isExplorePath(pathname: string): boolean {
   return pathname === '/explore' || pathname.startsWith('/explore/');
 }
 
+/** True for the dedicated "Suggested people" page under Explore. */
+export function isExplorePeoplePath(pathname: string): boolean {
+  return pathname === '/explore/people' || pathname.startsWith('/explore/people/');
+}
+
 /** True for a profile route such as `/username/` or `/username/reels/`. */
 export function isProfilePath(pathname: string): boolean {
   const match = /^\/([A-Za-z0-9._]+)(?:\/(?:reels|tagged|reposts)\/?)?\/?$/.exec(pathname);

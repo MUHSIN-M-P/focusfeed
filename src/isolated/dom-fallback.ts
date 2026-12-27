@@ -3,6 +3,7 @@ import {
   ATTR,
   isDirectMessagesPath,
   isExplorePath,
+  isExplorePeoplePath,
   isProfileHref,
   isProfilePath,
   isReelsPath,
@@ -59,74 +60,187 @@ function hideElement(el: Element, reason: string): boolean {
   return true;
 }
 
-function maybeRedirectBlockedRoute(state: StateSnapshot): void {
-  if (state.store.killSwitch) return;
+/**
+ * Pure route-redirect decision. Explore search-only wins over the Explore
+ * redirect so a direct /explore search (or people search) URL stays usable
+ * while the nav link and auto-loaded grid remain hidden.
+ */
+export function routeRedirectTarget(state: StateSnapshot, path: string): string | null {
+  if (state.store.killSwitch) return null;
   const { hide, modePreset } = state.effectiveProfile;
-  const path = window.location.pathname;
 
   if (modePreset === 'messages_only' && (path === '/' || isReelsPath(path) || isExplorePath(path))) {
-    if (!isDirectMessagesPath(path)) {
-      window.location.replace('/direct/inbox/');
-    }
-    return;
+    return isDirectMessagesPath(path) ? null : '/direct/inbox/';
   }
 
   if (hide.reels && (path === '/reels' || path.startsWith('/reels/'))) {
-    window.location.replace('/');
-    return;
+    return '/';
   }
 
-  if (hide.explore && isExplorePath(path)) {
-    window.location.replace('/');
+  if (hide.explore && !hide.exploreSearchOnly && isExplorePath(path)) {
+    return '/';
+  }
+
+  return null;
+}
+
+function maybeRedirectBlockedRoute(state: StateSnapshot): void {
+  const target = routeRedirectTarget(state, window.location.pathname);
+  if (target) {
+    window.location.replace(target);
   }
 }
 
-function looksLikeSuggestedAccountsList(ul: Element): boolean {
+const SUGGESTED_ACCOUNTS_REASON = 'suggested_accounts';
+const INTERACTIVE_CONTROL_SELECTOR = 'button, [role="button"]';
+const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
+
+function hasProfileLink(el: Element): boolean {
+  return Array.from(el.querySelectorAll('a[href]')).some((link) =>
+    isProfileHref(link.getAttribute('href')),
+  );
+}
+
+function containsPostLink(el: Element): boolean {
+  return Array.from(el.querySelectorAll('a[href]')).some((link) => {
+    const href = link.getAttribute('href') ?? '';
+    return href.startsWith('/p/') || href.startsWith('/reel/') || href.includes('/reel/');
+  });
+}
+
+function hasInteractiveControl(el: Element): boolean {
+  return (
+    el.matches(INTERACTIVE_CONTROL_SELECTOR) ||
+    el.querySelector(INTERACTIVE_CONTROL_SELECTOR) !== null
+  );
+}
+
+/** Structural suggested-account card/row: profile link + follow/card control, never media posts. */
+export function isSuggestedAccountCard(el: Element): boolean {
+  if (!hasProfileLink(el)) return false;
+  if (containsPostLink(el)) return false;
+  return hasInteractiveControl(el);
+}
+
+function suggestedListItems(ul: Element): Element[] {
   // Live carousels include empty spacer <li> items, so ignore empty ones.
-  const items = Array.from(ul.children).filter(
+  return Array.from(ul.children).filter(
     (child) => child.tagName === 'LI' && child.children.length > 0,
   );
-  if (items.length === 0) return false;
-  return items.every((li) => {
-    const card = li.querySelector('div[role="button"]');
-    if (!card) return false;
-    const links = Array.from(li.querySelectorAll('a[href]'));
-    const hasProfileLink = links.some((link) => isProfileHref(link.getAttribute('href')));
-    if (!hasProfileLink) return false;
-    // Card wrapper + Follow control are role=button divs (no native <button>).
-    return li.querySelectorAll('div[role="button"]').length >= 2;
+}
+
+function headingContainerFor(el: Element, doc: Document): Element {
+  let container: Element = el;
+  // Prefer an ancestor that owns a section heading so the title and any
+  // "See all" control disappear with the account list.
+  if (el.querySelector(HEADING_SELECTOR)) return container;
+  let cursor: Element | null = el;
+  for (let depth = 0; depth < 10 && cursor && cursor !== doc.body; depth += 1) {
+    cursor = cursor.parentElement;
+    if (cursor && cursor.querySelector(HEADING_SELECTOR)) {
+      container = cursor;
+      break;
+    }
+  }
+  return container;
+}
+
+function hideSuggestedAccountsList(ul: Element, doc: Document): boolean {
+  const inArticle = ul.closest(SELECTORS.article);
+  if (inArticle) {
+    return hideElement(inArticle, SUGGESTED_ACCOUNTS_REASON);
+  }
+  return hideElement(headingContainerFor(ul, doc), SUGGESTED_ACCOUNTS_REASON);
+}
+
+/** Hide the /explore/people/ suggested-account rows (native Follow buttons, no ul). */
+export function hideExplorePeopleSuggestions(doc: Document): number {
+  const root = doc.querySelector('main') ?? doc;
+  const rows = new Set<Element>();
+
+  root.querySelectorAll('a[href]').forEach((link) => {
+    if (!isProfileHref(link.getAttribute('href'))) return;
+    let cursor: Element | null = link.parentElement;
+    for (let depth = 0; depth < 10 && cursor && cursor !== doc.body; depth += 1) {
+      if (cursor.matches(SELECTORS.article) || containsPostLink(cursor)) break;
+      if (cursor.querySelector(INTERACTIVE_CONTROL_SELECTOR)) {
+        rows.add(cursor);
+        break;
+      }
+      cursor = cursor.parentElement;
+    }
   });
+
+  if (rows.size === 0) return 0;
+
+  // Count candidate rows under each ancestor so we can find the list container.
+  const counts = new Map<Element, number>();
+  rows.forEach((row) => {
+    let parent = row.parentElement;
+    for (let depth = 0; depth < 6 && parent && parent !== doc.body; depth += 1) {
+      counts.set(parent, (counts.get(parent) ?? 0) + 1);
+      parent = parent.parentElement;
+    }
+  });
+
+  let hidden = 0;
+  const processed = new Set<Element>();
+  rows.forEach((row) => {
+    if (row.closest(`[${ATTR.hidden}="true"]`)) return;
+
+    let group: Element | null = null;
+    let parent = row.parentElement;
+    for (let depth = 0; depth < 6 && parent && parent !== doc.body; depth += 1) {
+      if ((counts.get(parent) ?? 0) >= 2) {
+        group = parent;
+        break;
+      }
+      parent = parent.parentElement;
+    }
+
+    if (!group) {
+      if (hideElement(row, SUGGESTED_ACCOUNTS_REASON)) hidden += 1;
+      return;
+    }
+    if (processed.has(group)) return;
+    processed.add(group);
+    if (hideElement(headingContainerFor(group, doc), SUGGESTED_ACCOUNTS_REASON)) hidden += 1;
+  });
+
+  return hidden;
 }
 
 /**
- * Hide "Suggested for you" account lists structurally: a list whose items are
- * profile-card role=button blocks with a follow button. No English text match.
+ * Hide "Suggested for you" account cards/lists structurally (no English text
+ * matching): card lists on home/profile/sidebar plus the Explore people page.
+ * Explore search results stay untouched.
  */
-function hideSuggestedAccounts(): number {
+export function hideSuggestedAccountsDom(doc: Document, path: string): number {
   let hidden = 0;
-  document.querySelectorAll('ul').forEach((ul) => {
-    if (ul.getAttribute(ATTR.hidden) === 'true') return;
-    if (!looksLikeSuggestedAccountsList(ul)) return;
 
-    const inArticle = ul.closest(SELECTORS.article);
-    if (inArticle) {
-      if (hideElement(inArticle, 'suggested_accounts')) hidden += 1;
+  if (isExplorePeoplePath(path)) {
+    return hideExplorePeopleSuggestions(doc);
+  }
+  if (isExplorePath(path)) return 0;
+
+  doc.querySelectorAll('ul').forEach((ul) => {
+    if (ul.closest(`[${ATTR.hidden}="true"]`)) return;
+    const items = suggestedListItems(ul);
+    if (items.length === 0) return;
+    const matched = items.filter(isSuggestedAccountCard);
+    if (matched.length === 0) return;
+
+    // Tolerate a stray non-card item in a suggestion rail, but never hide a
+    // mixed list wholesale when only a minority look like account cards.
+    if (matched.length >= 2 && matched.length * 2 >= items.length) {
+      if (hideSuggestedAccountsList(ul, doc)) hidden += 1;
       return;
     }
-
-    // Ascend to the smallest container that also owns the section heading so
-    // the heading and any "See all" control disappear with the card list.
-    let container: Element = ul;
-    let cursor: Element | null = ul;
-    for (let depth = 0; depth < 8 && cursor && cursor !== document.body; depth += 1) {
-      cursor = cursor.parentElement;
-      if (cursor && cursor.querySelector('h1, h2, h3, h4, h5, h6')) {
-        container = cursor;
-        break;
-      }
+    for (const item of matched) {
+      if (hideElement(item, SUGGESTED_ACCOUNTS_REASON)) hidden += 1;
     }
-    if (hideElement(container, 'suggested_accounts')) hidden += 1;
   });
+
   return hidden;
 }
 
@@ -178,7 +292,7 @@ function scanDom(): void {
 
   // Hide "Suggested for you" account cards site-wide.
   if (hide.suggestedAccounts) {
-    newlyHidden += hideSuggestedAccounts();
+    newlyHidden += hideSuggestedAccountsDom(document, path);
   }
 
   // Mask DOM leftovers of flagged profile content (JSON filter handles the rest).
