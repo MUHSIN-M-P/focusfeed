@@ -27,6 +27,9 @@ function makeRules(overrides: Partial<EngineRules> = {}): EngineRules {
       reels: true,
       dmReels: true,
       explore: true,
+      suggestedAccounts: true,
+      exploreSearchOnly: true,
+      profileFlagged: true,
       suggested: true,
       sponsored: true,
       stories: false,
@@ -44,6 +47,9 @@ function openRules(overrides: Partial<EngineRules> = {}): EngineRules {
       reels: false,
       dmReels: false,
       explore: false,
+      suggestedAccounts: false,
+      exploreSearchOnly: false,
+      profileFlagged: false,
       suggested: false,
       sponsored: false,
       stories: false,
@@ -363,6 +369,198 @@ describe('filterJson on other shapes', () => {
     expect(result.decisions[0]).toMatchObject({ action: 'keep', reason: 'none' });
     expect(result.stats.itemsHidden).toBe(0);
     expect(result.json).toBe(payload);
+  });
+});
+
+describe('suggested account units and profile timelines', () => {
+  function homePayload(): {
+    data: {
+      xdt_api__v1__feed__timeline__connection: {
+        edges: { node: Record<string, unknown> }[];
+        page_info: { has_next_page: boolean; end_cursor: string };
+      };
+    };
+  } {
+    return {
+      data: {
+        xdt_api__v1__feed__timeline__connection: {
+          edges: [
+            {
+              node: {
+                media: {
+                  pk: '1000000001',
+                  code: 'POST_1',
+                  media_type: 1,
+                  user: {
+                    pk: '20001',
+                    username: 'dev_notes_demo',
+                    friendship_status: { following: true },
+                  },
+                  caption: { text: 'Clean tips' },
+                },
+              },
+            },
+            {
+              node: {
+                suggested_users: {
+                  id: '999',
+                  suggestion_cards: [
+                    { user_card: { user: { pk: '20009', username: 'suggested_demo' } } },
+                  ],
+                },
+              },
+            },
+            {
+              node: {
+                media: {
+                  pk: '1000000004',
+                  code: 'POST_2',
+                  media_type: 1,
+                  user: {
+                    pk: '20004',
+                    username: 'craft_wood_demo',
+                    friendship_status: { following: true },
+                  },
+                  caption: { text: 'Bat' },
+                },
+              },
+            },
+          ],
+          page_info: { has_next_page: false, end_cursor: '' },
+        },
+      },
+    };
+  }
+
+  function profileTimelinePayload(): {
+    data: {
+      xdt_api__v1__feed__user_timeline_graphql_connection: {
+        edges: { node: Record<string, unknown> }[];
+        page_info: { has_next_page: boolean; end_cursor: string };
+      };
+    };
+  } {
+    return {
+      data: {
+        xdt_api__v1__feed__user_timeline_graphql_connection: {
+          edges: [
+            {
+              node: {
+                pk: '3001',
+                code: 'OWNER_1',
+                media_type: 1,
+                user: {
+                  pk: '5001',
+                  username: 'profile_owner',
+                  friendship_status: { following: false },
+                },
+                caption: { text: 'Regular owner post' },
+              },
+            },
+            {
+              node: {
+                pk: '3002',
+                code: 'OWNER_2',
+                media_type: 1,
+                user: {
+                  pk: '5001',
+                  username: 'profile_owner',
+                  friendship_status: { following: false },
+                },
+                caption: { text: 'Big giveaway today' },
+              },
+            },
+            {
+              node: {
+                pk: '3003',
+                code: 'FLAGGED_1',
+                media_type: 1,
+                is_suggested: true,
+                user: {
+                  pk: '5001',
+                  username: 'profile_owner',
+                  friendship_status: { following: false },
+                },
+                caption: { text: 'Explicitly suggested' },
+              },
+            },
+          ],
+          page_info: { has_next_page: false, end_cursor: '' },
+        },
+      },
+    };
+  }
+
+  it('removes "Suggested for you" account feed units when enabled', () => {
+    const payload = homePayload();
+    const before = JSON.stringify(payload);
+    const rules = openRules({ hide: { ...openRules().hide, suggestedAccounts: true } });
+    const result = filterJson(payload, rules);
+    const connection = (result.json as typeof payload).data.xdt_api__v1__feed__timeline__connection;
+
+    expect(connection.edges).toHaveLength(2);
+    expect(connection.edges.every((edge) => 'media' in edge.node)).toBe(true);
+    expect(connection.page_info).toEqual({ has_next_page: false, end_cursor: '' });
+    expect(result.decisions.map((d) => [d.kind, d.action, d.reason])).toEqual([
+      ['post', 'keep', 'none'],
+      ['suggested_accounts', 'hide', 'suggested-accounts'],
+      ['post', 'keep', 'none'],
+    ]);
+    expect(result.stats).toMatchObject({
+      itemsSeen: 3,
+      itemsHidden: 1,
+      itemsKept: 2,
+      unknownShapes: 0,
+    });
+    // Suggested account cards still populate the passive idMap.
+    expect(result.discoveredIds).toContainEqual({ username: 'suggested_demo', pk: '20009' });
+    expect(JSON.stringify(payload)).toBe(before);
+  });
+
+  it('keeps suggested account units untouched when disabled and still maps ids', () => {
+    const payload = homePayload();
+    const result = filterJson(payload, openRules());
+    expect(result.json).toBe(payload);
+    expect(result.stats).toMatchObject({ itemsSeen: 2, itemsHidden: 0, itemsKept: 2 });
+    expect(result.decisions.map((d) => d.kind)).toEqual(['post', 'post']);
+    expect(result.discoveredIds).toContainEqual({ username: 'suggested_demo', pk: '20009' });
+  });
+
+  it('leaves profile timelines untouched unless profileFlagged is enabled', () => {
+    const payload = profileTimelinePayload();
+    const disabledRules = makeRules({
+      hide: { ...makeRules().hide, profileFlagged: false },
+      followingOnly: true,
+      keywords: [{ text: 'giveaway', mode: 'contains', scope: ['caption'] }],
+    });
+    const result = filterJson(payload, disabledRules);
+    expect(result.json).toBe(payload);
+    expect(result.decisions).toEqual([]);
+    expect(result.stats.itemsSeen).toBe(0);
+  });
+
+  it('filters flagged profile content without hiding all unfollowed-profile posts', () => {
+    const payload = profileTimelinePayload();
+    const before = JSON.stringify(payload);
+    const result = filterJson(
+      payload,
+      makeRules({
+        followingOnly: true,
+        keywords: [{ text: 'giveaway', mode: 'contains', scope: ['caption'] }],
+      }),
+    );
+    const connection = (result.json as typeof payload).data
+      .xdt_api__v1__feed__user_timeline_graphql_connection;
+
+    expect(connection.edges.map((edge) => edge.node.pk)).toEqual(['3001']);
+    expect(result.decisions.map((d) => [d.kind, d.action, d.reason])).toEqual([
+      ['post', 'keep', 'none'],
+      ['post', 'hide', 'keyword'],
+      ['suggested', 'hide', 'suggested'],
+    ]);
+    expect(result.stats).toMatchObject({ itemsSeen: 3, itemsHidden: 2, itemsKept: 1 });
+    expect(result.discoveredIds).toEqual([{ username: 'profile_owner', pk: '5001' }]);
+    expect(JSON.stringify(payload)).toBe(before);
   });
 });
 

@@ -10,6 +10,12 @@ export interface HideFlags {
   reels: boolean;
   dmReels: boolean;
   explore: boolean;
+  /** Hide "Suggested for you" account cards, rails, and feed units (not suggested posts). */
+  suggestedAccounts: boolean;
+  /** On Explore, hide the auto-loaded media/Reels grid and keep search (including people search). */
+  exploreSearchOnly: boolean;
+  /** When viewing a profile, hide posts/content flagged by the active rules and hide flags. */
+  profileFlagged: boolean;
   suggested: boolean;
   sponsored: boolean;
   stories: boolean;
@@ -58,12 +64,15 @@ export const MODE_PRESET_FLAGS: Record<
 > = {
   messages_only: {
     label: 'Messages only',
-    description: 'Keep DMs usable; hide Reels, Explore, Stories, Suggested, and home feed distractions.',
+    description: 'Keep DMs usable; hide Reels, Explore, Stories, Suggested accounts/posts, and home feed distractions.',
     followingOnly: true,
     hide: {
       reels: true,
       dmReels: true,
       explore: true,
+      suggestedAccounts: true,
+      exploreSearchOnly: true,
+      profileFlagged: true,
       suggested: true,
       sponsored: true,
       stories: true,
@@ -77,6 +86,9 @@ export const MODE_PRESET_FLAGS: Record<
       reels: true,
       dmReels: false,
       explore: true,
+      suggestedAccounts: true,
+      exploreSearchOnly: false,
+      profileFlagged: true,
       suggested: true,
       sponsored: true,
       stories: false,
@@ -84,12 +96,15 @@ export const MODE_PRESET_FLAGS: Record<
   },
   focus_feed: {
     label: 'Focus feed',
-    description: 'Hide Reels, Explore, Suggested, and Sponsored while keeping the rest normal.',
+    description: 'Hide Reels, Explore media, Suggested accounts/posts, and Sponsored while keeping the rest normal.',
     followingOnly: false,
     hide: {
       reels: true,
       dmReels: true,
       explore: true,
+      suggestedAccounts: true,
+      exploreSearchOnly: true,
+      profileFlagged: true,
       suggested: true,
       sponsored: true,
       stories: false,
@@ -103,6 +118,9 @@ export const MODE_PRESET_FLAGS: Record<
       reels: true,
       dmReels: false,
       explore: false,
+      suggestedAccounts: true,
+      exploreSearchOnly: false,
+      profileFlagged: true,
       suggested: true,
       sponsored: true,
       stories: false,

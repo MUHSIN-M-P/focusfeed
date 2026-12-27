@@ -41,6 +41,9 @@ function makeRules(overrides: Partial<EngineRules> = {}): EngineRules {
       reels: true,
       dmReels: true,
       explore: true,
+      suggestedAccounts: true,
+      exploreSearchOnly: true,
+      profileFlagged: true,
       suggested: true,
       sponsored: true,
       stories: false,
@@ -58,6 +61,9 @@ function openRules(overrides: Partial<EngineRules> = {}): EngineRules {
       reels: false,
       dmReels: false,
       explore: false,
+      suggestedAccounts: false,
+      exploreSearchOnly: false,
+      profileFlagged: false,
       suggested: false,
       sponsored: false,
       stories: false,
@@ -78,9 +84,11 @@ function makeJsonResponse(text: string, status = 200): Response {
 }
 
 describe('interceptor URL allowlist', () => {
-  it('accepts same-origin graphql/query and /api/v1/ paths only', () => {
+  it('accepts same-origin graphql/query, /api/graphql, and /api/v1/ paths only', () => {
     expect(isInterceptableUrl('/graphql/query/?doc_id=123', ORIGIN)).toBe(true);
     expect(isInterceptableUrl(`${ORIGIN}/graphql/query`, ORIGIN)).toBe(true);
+    expect(isInterceptableUrl('/api/graphql', ORIGIN)).toBe(true);
+    expect(isInterceptableUrl(`${ORIGIN}/api/graphql/`, ORIGIN)).toBe(true);
     expect(isInterceptableUrl('/api/v1/feed/timeline/', ORIGIN)).toBe(true);
     expect(isInterceptableUrl('/api/v1/media/123/comments/', ORIGIN)).toBe(true);
     expect(isInterceptableUrl('/static/bundle.js', ORIGIN)).toBe(false);
@@ -256,6 +264,26 @@ describe('fetch interceptor patch', () => {
     expect(observations[0]!.idPairs).toHaveLength(4);
     stop();
     expect(win.fetch).toBe(fakeFetch);
+  });
+
+  it('rewrites /api/graphql payloads used by live profile and Explore views', async () => {
+    const original = makeJsonResponse(fixtureText);
+    const fakeFetch: typeof fetch = () => Promise.resolve(original);
+    const win = makeWindow(fakeFetch);
+    const observations: ResponseObservation[] = [];
+
+    const stop = installInterceptor(win, (obs) => observations.push(obs), {
+      getRules: () => makeRules(),
+    });
+    const returned = await (win.fetch as typeof fetch)('/api/graphql', { method: 'POST' });
+    expect(returned).not.toBe(original);
+    expect(edgePks(await returned.json())).toEqual(['1000000001', '1000000004']);
+    expect(observations[0]).toMatchObject({
+      endpoint: '/api/graphql',
+      rewritten: true,
+      stats: { itemsHidden: 2 },
+    });
+    stop();
   });
 
   it('passes the original response through when no rules snapshot is synced yet', async () => {

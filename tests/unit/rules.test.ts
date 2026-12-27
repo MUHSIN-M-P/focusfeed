@@ -25,6 +25,9 @@ function makeRules(overrides: Partial<EngineRules> = {}): EngineRules {
       reels: false,
       dmReels: false,
       explore: false,
+      suggestedAccounts: false,
+      exploreSearchOnly: false,
+      profileFlagged: false,
       suggested: false,
       sponsored: false,
       stories: false,
@@ -46,6 +49,9 @@ describe('evaluateItem precedence', () => {
           reels: true,
           dmReels: false,
           explore: false,
+          suggestedAccounts: false,
+          exploreSearchOnly: false,
+          profileFlagged: false,
           suggested: false,
           sponsored: false,
           stories: false,
@@ -68,6 +74,9 @@ describe('evaluateItem precedence', () => {
           reels: false,
           dmReels: false,
           explore: false,
+          suggestedAccounts: false,
+          exploreSearchOnly: false,
+          profileFlagged: false,
           suggested: false,
           sponsored: true,
           stories: false,
@@ -103,6 +112,9 @@ describe('evaluateItem precedence', () => {
         reels: true,
         dmReels: false,
         explore: false,
+        suggestedAccounts: false,
+        exploreSearchOnly: false,
+        profileFlagged: false,
         suggested: true,
         sponsored: true,
         stories: true,
@@ -150,6 +162,35 @@ describe('evaluateItem precedence', () => {
       makeRules({ killSwitch: true, blockedUsers: [{ id: '20001', username: 'demo_user' }] }),
     );
     expect(decision).toMatchObject({ action: 'keep', reason: 'kill-switch' });
+  });
+
+  it('ignoreFollowingOnly keeps unfollowed profile posts unless another rule matches', () => {
+    const rules = makeRules({
+      followingOnly: true,
+      keywords: [{ text: 'giveaway', mode: 'contains', scope: ['caption'] }],
+    });
+    const unfollowed = makeItem({ isFollowing: false });
+    expect(evaluateItem(unfollowed, rules)).toMatchObject({
+      action: 'hide',
+      reason: 'following-only',
+    });
+    expect(evaluateItem(unfollowed, rules, { ignoreFollowingOnly: true })).toMatchObject({
+      action: 'keep',
+      reason: 'none',
+    });
+    expect(
+      evaluateItem(
+        makeItem({ isFollowing: false, caption: 'Big giveaway today' }),
+        rules,
+        { ignoreFollowingOnly: true },
+      ),
+    ).toMatchObject({ action: 'hide', reason: 'keyword' });
+    // Explicit blocks and hard hides still apply with ignoreFollowingOnly.
+    expect(
+      evaluateItem(unfollowed, makeRules({ blockedUsers: [{ username: 'demo_user' }] }), {
+        ignoreFollowingOnly: true,
+      }),
+    ).toMatchObject({ action: 'hide', reason: 'blocked-user' });
   });
 });
 

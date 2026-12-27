@@ -16,6 +16,7 @@ import type { IdPair } from '../engine/probe';
 import type { ProbeSource, ReportItem } from '../shared/channel';
 
 const GRAPHQL_QUERY_PATH = /^\/graphql\/query\/?$/;
+const API_GRAPHQL_PATH = /^\/api\/graphql\/?$/;
 const API_V1_PREFIX = '/api/v1/';
 const STRIPPED_RESPONSE_HEADERS = [
   'content-encoding',
@@ -31,6 +32,9 @@ const PASS_THROUGH_RULES: EngineRules = {
     reels: false,
     dmReels: false,
     explore: false,
+    suggestedAccounts: false,
+    exploreSearchOnly: false,
+    profileFlagged: false,
     suggested: false,
     sponsored: false,
     stories: false,
@@ -70,8 +74,9 @@ function nowMs(): number {
 }
 
 /**
- * Cheap URL allowlist: only same-origin `/graphql/query` and `/api/v1/...`
- * responses are inspected. Static assets and telemetry pass through untouched.
+ * Cheap URL allowlist: only same-origin `/graphql/query`, `/api/graphql`, and
+ * `/api/v1/...` responses are inspected. Static assets and telemetry pass
+ * through untouched.
  */
 export function isInterceptableUrl(url: string, pageOrigin: string): boolean {
   let parsed: URL;
@@ -81,7 +86,11 @@ export function isInterceptableUrl(url: string, pageOrigin: string): boolean {
     return false;
   }
   if (parsed.origin !== pageOrigin) return false;
-  return GRAPHQL_QUERY_PATH.test(parsed.pathname) || parsed.pathname.startsWith(API_V1_PREFIX);
+  return (
+    GRAPHQL_QUERY_PATH.test(parsed.pathname) ||
+    API_GRAPHQL_PATH.test(parsed.pathname) ||
+    parsed.pathname.startsWith(API_V1_PREFIX)
+  );
 }
 
 export function endpointOf(url: string, pageOrigin: string): string {

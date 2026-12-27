@@ -9,7 +9,19 @@
 import { extractHashtags, extractMentions } from './normalize';
 import type { ItemRef } from './walk';
 
-export type MediaKind = 'post' | 'reel' | 'carousel' | 'ad' | 'suggested' | 'story';
+export type MediaKind =
+  | 'post'
+  | 'reel'
+  | 'carousel'
+  | 'ad'
+  | 'suggested'
+  | 'story'
+  | 'suggested_accounts';
+
+export interface DetectContext {
+  /** True while filtering a profile timeline payload (no feed "suggested" guessing). */
+  inProfileTimeline?: boolean;
+}
 
 export interface MediaItem {
   id: string;
@@ -74,7 +86,10 @@ function hasMediaMarkers(record: Record<string, unknown>): boolean {
   return MEDIA_MARKER_KEYS.some((key) => record[key] !== undefined && record[key] !== null);
 }
 
-export function detectKind(record: Record<string, unknown>): MediaKind | null {
+export function detectKind(
+  record: Record<string, unknown>,
+  context: DetectContext = {},
+): MediaKind | null {
   if (!hasMediaMarkers(record)) return null;
 
   // 1. Story (tray cards carry `reel_type`).
@@ -96,13 +111,15 @@ export function detectKind(record: Record<string, unknown>): MediaKind | null {
   // 4. Carousel.
   if (Array.isArray(record.carousel_media) || mediaType === 8) return 'carousel';
 
-  // 5. Suggested (only when the author record is not marked as followed).
+  // 5. Suggested post (only when the author record is not marked as followed).
+  // On a profile timeline, `friendship_status.following === false` only means
+  // the viewer does not follow the profile owner; those are normal posts.
   const user = userRecordOf(record);
   const friendship = user ? recordAt(user, 'friendship_status') : undefined;
   if (
     record.is_suggested === true ||
     typeof record.follow_ranking_token === 'string' ||
-    friendship?.following === false
+    (context.inProfileTimeline !== true && friendship?.following === false)
   ) {
     return 'suggested';
   }
@@ -118,8 +135,9 @@ export function detectKind(record: Record<string, unknown>): MediaKind | null {
 export function detectMediaItem(
   record: Record<string, unknown>,
   ref: ItemRef | null,
+  context: DetectContext = {},
 ): MediaItem | null {
-  const kind = detectKind(record);
+  const kind = detectKind(record, context);
   if (kind === null) return null;
 
   const user = userRecordOf(record);
@@ -173,6 +191,23 @@ export function detectMediaItem(
   if (typeof friendship?.following === 'boolean') item.isFollowing = friendship.following;
 
   return item;
+}
+
+/** True for a "Suggested for you" account feed unit (suggested_users wrapper). */
+export function isSuggestedAccountsRecord(record: Record<string, unknown>): boolean {
+  const value = record.suggested_users;
+  return (
+    (typeof value === 'object' && value !== null) ||
+    Array.isArray(value)
+  );
+}
+
+/** True when a GraphQL payload carries a profile timeline connection. */
+export function isProfileTimelinePayload(root: unknown): boolean {
+  const record = asRecord(root);
+  const data = record ? recordAt(record, 'data') : undefined;
+  if (!data) return false;
+  return Object.keys(data).some((key) => /user_timeline/i.test(key));
 }
 
 /** Canary helper: true when a payload looks like a feed but yielded 0 items. */

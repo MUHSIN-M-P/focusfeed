@@ -9,7 +9,7 @@
  * (`src/engine/detect.ts`, `rules.ts`, ...).
  */
 
-export type ProbeKind = 'post' | 'reel' | 'carousel' | 'ad' | 'suggested' | 'story';
+export type ProbeKind = 'post' | 'reel' | 'carousel' | 'ad' | 'suggested' | 'story' | 'suggested_accounts';
 
 export interface ProbeItem {
   pk?: string;

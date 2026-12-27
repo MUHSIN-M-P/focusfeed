@@ -44,6 +44,7 @@ export type DecisionReason =
   | 'sponsored'
   | 'reel'
   | 'suggested'
+  | 'suggested-accounts'
   | 'story'
   | 'following-only'
   | 'keyword'
@@ -65,6 +66,8 @@ export interface ItemDecision {
 
 export interface EvaluateOptions {
   aiScore?: number;
+  /** True on profile timelines: hide flagged items, but do not hide every post just because the profile is unfollowed. */
+  ignoreFollowingOnly?: boolean;
 }
 
 const HARD_HIDE_BY_KIND: Partial<
@@ -237,7 +240,7 @@ export function evaluateItem(
   }
 
   // 4. Following-only mode. Unknown follow state keeps the item (fail open).
-  if (rules.followingOnly && item.isFollowing === false) {
+  if (options.ignoreFollowingOnly !== true && rules.followingOnly && item.isFollowing === false) {
     decision.action = 'hide';
     decision.reason = 'following-only';
     return decision;

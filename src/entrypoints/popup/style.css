@@ -106,7 +106,7 @@ body {
 }
 
 body {
-  width: 368px;
+  width: 392px;
   max-width: 100vw;
   position: relative;
   overflow-x: hidden;
@@ -527,9 +527,9 @@ h2 {
 }
 
 .toggles {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
 }
 
 .toggle-row {
@@ -537,10 +537,11 @@ h2 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 5px 10px 5px 7px;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px 7px 5px 6px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--surface);
   cursor: pointer;
   user-select: none;
@@ -551,6 +552,11 @@ h2 {
     box-shadow 200ms ease,
     transform 220ms cubic-bezier(0.3, 1.4, 0.5, 1),
     opacity 200ms ease;
+}
+
+/* Odd count: let the last toggle span the full row for a balanced grid */
+.toggle-row:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .toggle-row:hover {
@@ -587,20 +593,21 @@ h2 {
 .toggle-main {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 6px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .toggle-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
   background: var(--sunken);
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   flex-shrink: 0;
   transition:
     background 220ms ease,
@@ -619,17 +626,21 @@ h2 {
   flex-direction: column;
   min-width: 0;
   gap: 0;
+  overflow: hidden;
 }
 
 .toggle-title {
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 650;
   line-height: 1.25;
   letter-spacing: -0.005em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .toggle-desc {
-  font-size: 10px;
+  font-size: 9px;
   line-height: 1.3;
   color: var(--muted);
   white-space: nowrap;
@@ -641,8 +652,8 @@ h2 {
   appearance: none;
   -webkit-appearance: none;
   position: relative;
-  width: 34px;
-  height: 20px;
+  width: 30px;
+  height: 18px;
   margin: 0;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -661,8 +672,8 @@ h2 {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: #ffffff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
@@ -680,15 +691,15 @@ h2 {
 }
 
 .switch:checked::after {
-  transform: translateX(14px);
+  transform: translateX(12px);
 }
 
 .switch:active::after {
-  width: 16px;
+  width: 14px;
 }
 
 .switch:checked:active::after {
-  transform: translateX(12px);
+  transform: translateX(10px);
 }
 
 .switch:disabled {

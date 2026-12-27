@@ -22,6 +22,16 @@ function sanitizeHideFlags(raw: unknown, fallback: HideFlags): HideFlags {
     reels: typeof raw.reels === 'boolean' ? raw.reels : fallback.reels,
     dmReels: typeof raw.dmReels === 'boolean' ? raw.dmReels : fallback.dmReels,
     explore: typeof raw.explore === 'boolean' ? raw.explore : fallback.explore,
+    suggestedAccounts:
+      typeof raw.suggestedAccounts === 'boolean'
+        ? raw.suggestedAccounts
+        : fallback.suggestedAccounts,
+    exploreSearchOnly:
+      typeof raw.exploreSearchOnly === 'boolean'
+        ? raw.exploreSearchOnly
+        : fallback.exploreSearchOnly,
+    profileFlagged:
+      typeof raw.profileFlagged === 'boolean' ? raw.profileFlagged : fallback.profileFlagged,
     suggested: typeof raw.suggested === 'boolean' ? raw.suggested : fallback.suggested,
     sponsored: typeof raw.sponsored === 'boolean' ? raw.sponsored : fallback.sponsored,
     stories: typeof raw.stories === 'boolean' ? raw.stories : fallback.stories,

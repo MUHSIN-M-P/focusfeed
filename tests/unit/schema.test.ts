@@ -46,6 +46,17 @@ describe('schema & profile inheritance', () => {
     expect(MODE_PRESET_FLAGS.following_stories.hide.stories).toBe(false);
     expect(MODE_PRESET_FLAGS.following_stories.followingOnly).toBe(true);
   });
+
+  it('enables suggested-account and profile-flagged filtering in every preset', () => {
+    for (const preset of Object.values(MODE_PRESET_FLAGS)) {
+      expect(preset.hide.suggestedAccounts).toBe(true);
+      expect(preset.hide.profileFlagged).toBe(true);
+    }
+    expect(MODE_PRESET_FLAGS.messages_only.hide.exploreSearchOnly).toBe(true);
+    expect(MODE_PRESET_FLAGS.focus_feed.hide.exploreSearchOnly).toBe(true);
+    expect(MODE_PRESET_FLAGS.following_stories.hide.exploreSearchOnly).toBe(false);
+    expect(MODE_PRESET_FLAGS.smart_filter.hide.exploreSearchOnly).toBe(false);
+  });
 });
 
 describe('migrateStore', () => {
@@ -66,7 +77,13 @@ describe('migrateStore', () => {
             id: 'custom',
             name: 'Custom',
             modePreset: 'invalid_preset',
-            hide: { reels: false, dmReels: 'yes' },
+            hide: {
+              reels: false,
+              dmReels: 'yes',
+              suggestedAccounts: false,
+              exploreSearchOnly: 'nope',
+              profileFlagged: false,
+            },
             blockedUsers: [{ username: 'bad_user', id: '9' }, { username: '' }],
           },
         ],
@@ -80,6 +97,9 @@ describe('migrateStore', () => {
     expect(migrated.activeProfileId).toBe('custom');
     expect(migrated.profiles[0]!.hide.reels).toBe(false);
     expect(migrated.profiles[0]!.hide.dmReels).toBe(true); // fell back to default
+    expect(migrated.profiles[0]!.hide.suggestedAccounts).toBe(false);
+    expect(migrated.profiles[0]!.hide.exploreSearchOnly).toBe(true); // fell back to default
+    expect(migrated.profiles[0]!.hide.profileFlagged).toBe(false);
     expect(migrated.profiles[0]!.blockedUsers).toEqual([{ username: 'bad_user', id: '9' }]);
     expect(migrated.idMap).toEqual({ foobar: '777' });
     expect(migrated.killSwitch).toBe(true);

@@ -52,6 +52,18 @@ html:not([data-ff-disabled="true"])[data-ff-mode="messages_only"] a[href="/"] {
   display: none !important;
 }
 
+/* Explore search-only: hide auto-loaded pictures/Reels grid, keep search + people results */
+html:not([data-ff-disabled="true"])[data-ff-hide-explore-search="true"][data-ff-route="explore"] main a[href^="/p/"],
+html:not([data-ff-disabled="true"])[data-ff-hide-explore-search="true"][data-ff-route="explore"] main a[href^="/reel/"],
+html:not([data-ff-disabled="true"])[data-ff-hide-explore-search="true"][data-ff-route="explore"] main a[href*="/reel/"] {
+  display: none !important;
+}
+
+/* Profile flagged content: hide Reel tiles when Reels are also flagged on */
+html:not([data-ff-disabled="true"])[data-ff-hide-profile-flagged="true"][data-ff-hide-reels="true"][data-ff-route="profile"] main a[href*="/reel/"] {
+  display: none !important;
+}
+
 /* Hide the Stories tray (stable data-pagelet wrapper) */
 html:not([data-ff-disabled="true"])[data-ff-hide-stories="true"] [data-pagelet="story_tray"] {
   display: none !important;

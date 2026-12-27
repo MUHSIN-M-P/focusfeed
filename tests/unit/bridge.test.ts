@@ -30,6 +30,9 @@ describe('createRulesSnapshot', () => {
       reels: false,
       dmReels: false,
       explore: false,
+      suggestedAccounts: false,
+      exploreSearchOnly: false,
+      profileFlagged: false,
       suggested: false,
       sponsored: false,
       stories: false,
@@ -45,6 +48,11 @@ describe('createRulesSnapshot', () => {
       { text: 'web dev', mode: 'contains', scope: ['hashtag'] },
     ]);
     expect(snapshot.idMap).toEqual({ old_wood_handle: '20004' });
+    expect(snapshot.hide).toMatchObject({
+      suggestedAccounts: false,
+      exploreSearchOnly: false,
+      profileFlagged: false,
+    });
     // Mutating the snapshot must not touch the stored state.
     snapshot.idMap.old_wood_handle = 'changed';
     snapshot.keywords[0]!.scope.push('caption');

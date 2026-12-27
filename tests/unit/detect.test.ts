@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   detectKind,
   detectMediaItem,
+  isProfileTimelinePayload,
+  isSuggestedAccountsRecord,
   looksLikeFeedPayload,
   type MediaItem,
 } from '../../src/engine/detect';
@@ -65,6 +67,50 @@ describe('detectKind extractor order', () => {
         user: { pk: '2', friendship_status: { following: false } },
       }),
     ).toBe('ad');
+  });
+
+  it('treats unfollowed authors as normal posts on profile timelines', () => {
+    const ownerPost = {
+      pk: '1',
+      code: 'PROFILE_POST',
+      media_type: 1,
+      user: { pk: '2', username: 'profile_owner', friendship_status: { following: false } },
+    };
+    expect(detectKind(ownerPost)).toBe('suggested');
+    expect(detectKind(ownerPost, { inProfileTimeline: true })).toBe('post');
+    // Explicit suggested markers still win, even on a profile timeline.
+    expect(detectKind({ ...ownerPost, is_suggested: true }, { inProfileTimeline: true })).toBe(
+      'suggested',
+    );
+    expect(
+      detectKind({ ...ownerPost, follow_ranking_token: 'tok' }, { inProfileTimeline: true }),
+    ).toBe('suggested');
+  });
+});
+
+describe('feed-shape helpers', () => {
+  it('recognizes "Suggested for you" account units', () => {
+    expect(isSuggestedAccountsRecord({ suggested_users: { suggestion_cards: [] } })).toBe(true);
+    expect(isSuggestedAccountsRecord({ suggested_users: [] })).toBe(true);
+    expect(isSuggestedAccountsRecord({ suggested_users: null })).toBe(false);
+    expect(isSuggestedAccountsRecord({ media: { pk: '1' } })).toBe(false);
+    expect(isSuggestedAccountsRecord({})).toBe(false);
+  });
+
+  it('recognizes profile timeline payloads by data key only', () => {
+    expect(
+      isProfileTimelinePayload({
+        data: { xdt_api__v1__feed__user_timeline_graphql_connection: { edges: [] } },
+      }),
+    ).toBe(true);
+    expect(
+      isProfileTimelinePayload({
+        data: { xdt_api__v1__feed__timeline__connection: { edges: [] } },
+      }),
+    ).toBe(false);
+    expect(isProfileTimelinePayload({ data: null })).toBe(false);
+    expect(isProfileTimelinePayload(null)).toBe(false);
+    expect(isProfileTimelinePayload([])).toBe(false);
   });
 });
 

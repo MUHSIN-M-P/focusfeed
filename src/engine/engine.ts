@@ -8,7 +8,13 @@
  * - Reports `pagesEmptied` when a list of items becomes empty after filtering,
  *   so the caller can guard infinite-scroll stalls (see docs/PLAN.md §2.5).
  */
-import { detectMediaItem, looksLikeFeedPayload, type MediaItem } from './detect';
+import {
+  detectMediaItem,
+  isProfileTimelinePayload,
+  isSuggestedAccountsRecord,
+  looksLikeFeedPayload,
+  type MediaItem,
+} from './detect';
 import { evaluateItem, type EngineRules, type ItemDecision } from './rules';
 import { removeArrayItems, walkJson, type ItemRef } from './walk';
 
@@ -89,6 +95,12 @@ export function filterJson(
     return { json: root, decisions: [], discoveredIds: [], stats };
   }
 
+  const profileTimeline = isProfileTimelinePayload(root);
+  // Profile timelines are only filtered when the explicit profile option is on.
+  if (profileTimeline && rules.hide?.profileFlagged !== true) {
+    return { json: root, decisions: [], discoveredIds: [], stats };
+  }
+
   const decisions: ItemDecision[] = [];
   const discoveredIds: IdPair[] = [];
   const seenUsernames = new Set<string>();
@@ -108,7 +120,31 @@ export function filterJson(
     (record, ref) => {
       addIdPair(asString(record.username), asString(record.pk) ?? asString(record.id));
 
-      const item: MediaItem | null = detectMediaItem(record, ref);
+      // "Suggested for you" account units are feed edges, not media items.
+      if (!profileTimeline && isSuggestedAccountsRecord(record)) {
+        if (rules.hide?.suggestedAccounts === true) {
+          itemsSeen += 1;
+          const pkOrId = asString(record.id) ?? asString(record.pk) ?? '';
+          const decision: ItemDecision = {
+            itemId: pkOrId,
+            kind: 'suggested_accounts',
+            action: 'keep',
+            reason: 'none',
+          };
+          if (ref !== null) {
+            hideRefs.push(ref);
+            decision.action = 'hide';
+            decision.reason = 'suggested-accounts';
+          }
+          decisions.push(decision);
+        }
+        // Keep walking so user cards still populate the passive idMap.
+        return false;
+      }
+
+      const item: MediaItem | null = detectMediaItem(record, ref, {
+        inProfileTimeline: profileTimeline,
+      });
       if (item === null) return false;
 
       itemsSeen += 1;
@@ -119,7 +155,10 @@ export function filterJson(
       const decision = evaluateItem(
         item,
         rules,
-        typeof score === 'number' ? { aiScore: score } : {},
+        {
+          ...(typeof score === 'number' ? { aiScore: score } : {}),
+          ...(profileTimeline ? { ignoreFollowingOnly: true } : {}),
+        },
       );
 
       if (decision.action === 'hide') {

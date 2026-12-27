@@ -18,6 +18,8 @@
 | Stories tray | `/graphql/query` or `/api/v1/feed/reels_tray/` | GET/POST | _TBD_ | — | _pending_ |
 | Comments | `/api/v1/media/{id}/comments/` | GET | — | _TBD_ | _pending_ |
 
+**Live observation (Dec 2026):** Profile timelines and Explore data were served from `/api/graphql` (in addition to `/graphql/query`), so `/api/graphql` is now allowlisted. Profile timelines arrive as `data.xdt_api__v1__feed__user_timeline_graphql_connection.edges[]` with media fields **directly on `edge.node`** (not nested under `node.media`), and often include `friendship_status.following === false` for the profile owner — that must not classify the owner’s posts as “suggested”. Home “Suggested for you” account blocks arrive as a `suggested_users` feed-unit object inside an edge node (`suggestion_cards[].user_card.user`). Explore auto media renders as `main a[href^="/p/"]` and `main a[href^="/reel/"]`; search results/people search are not `ul` lists and stay usable when those anchors are hidden.
+
 ---
 
 ## 2. First-Load Embedded HTML Data
@@ -58,6 +60,8 @@ Check how initial content arrives on full page reload (`Ctrl+Shift+R`):
 | Feed post card | `article` | _pending_ | Verify virtualized wrapper behavior |
 | Reel link inside feed | `a[href^="/reel/"]` | _pending_ | Distinguish from author avatar links |
 | Timestamp anchor | `time[datetime]` | _pending_ | Reliable anchor for post header/footer |
+| Explore media grid links | `main a[href^="/p/"]`, `main a[href^="/reel/"]`, `main a[href*="/reel/"]` | 2026-12-27 | Hiding these collapses the auto grid while keeping search/people search |
+| “Suggested for you” account list | `ul > li` with `div[role="button"]` holding a single-segment profile link `/username/` and a `button` | 2026-12-27 | Structural only; ascends to heading container or hides enclosing `article` (locale-independent fallback) |
 
 ---
 
