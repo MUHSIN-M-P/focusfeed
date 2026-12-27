@@ -1,5 +1,6 @@
 import { MODE_PRESET_FLAGS, type ModePreset } from '../../shared/schema';
 import type { BackgroundMessage, BackgroundResponse, StateSnapshot } from '../../shared/messages';
+import { snapshotFromRawStore } from '../../shared/snapshot';
 import { iconSvg } from '../../ui/icons';
 import { HIDE_FLAG_META as TOGGLE_META } from '../../ui/hide-meta';
 
@@ -30,6 +31,9 @@ const toast = $('toast');
 let currentState: StateSnapshot | null = null;
 let resetArmed = false;
 let resetTimer: ReturnType<typeof setTimeout> | undefined;
+let requestSeq = 0;
+let appliedSeq = 0;
+let lastRenderedKey = '';
 
 function showToast(message: string): void {
   toast.textContent = message;
@@ -41,18 +45,37 @@ function hideToast(): void {
   toast.textContent = '';
 }
 
+function applySnapshot(state: StateSnapshot, seq: number): void {
+  if (seq < appliedSeq) return;
+  appliedSeq = seq;
+  const key = JSON.stringify(state.store);
+  if (key === lastRenderedKey) return;
+  lastRenderedKey = key;
+  render(state);
+}
+
 async function send(msg: BackgroundMessage): Promise<StateSnapshot | null> {
+  const seq = ++requestSeq;
   try {
     const res = (await browser.runtime.sendMessage(msg)) as BackgroundResponse | undefined;
     if (res && res.ok) {
-      hideToast();
-      render(res.state);
+      if (seq === requestSeq) {
+        hideToast();
+        applySnapshot(res.state, seq);
+      }
       return res.state;
     }
-    showToast(res && !res.ok ? res.error : 'FocusFeed could not complete that action.');
+    if (seq === requestSeq) {
+      showToast(res && !res.ok ? res.error : 'FocusFeed could not complete that action.');
+      // Roll back any optimistic checkbox/select change.
+      if (currentState) render(currentState);
+    }
     return null;
   } catch {
-    showToast('FocusFeed background worker is unavailable. Try reopening the popup.');
+    if (seq === requestSeq) {
+      showToast('FocusFeed background worker is unavailable. Try reopening the popup.');
+      if (currentState) render(currentState);
+    }
     return null;
   }
 }
@@ -216,13 +239,28 @@ resetBtn.addEventListener('click', () => {
 });
 
 browser.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName === 'local' && 'focusfeedStore' in changes) {
-    void send({ type: 'FF_GET_STATE' });
+  if (areaName !== 'local' || !('focusfeedStore' in changes)) return;
+  // Render directly from the new stored value so the popup reflects every
+  // change immediately (even if the background worker is restarting).
+  const direct = snapshotFromRawStore(changes.focusfeedStore.newValue);
+  if (direct) {
+    const seq = ++requestSeq;
+    hideToast();
+    applySnapshot(direct, seq);
+    return;
   }
+  void send({ type: 'FF_GET_STATE' });
 });
 
 // Insert static decorative icons once.
 $('footer-icon').innerHTML = iconSvg('eyeOff');
 $('settings-icon').innerHTML = iconSvg('settings');
+
+// Re-sync if the popup becomes visible after background/state changes.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    void send({ type: 'FF_GET_STATE' });
+  }
+});
 
 void send({ type: 'FF_GET_STATE' });

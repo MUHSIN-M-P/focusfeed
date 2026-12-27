@@ -113,6 +113,8 @@ body {
 
 /* Thin, unobtrusive scrollbar when the popup is height-constrained */
 html {
+  /* Keep the popup from collapsing to min-content in Chrome's auto-size pass. */
+  min-width: 280px;
   overflow-x: hidden;
   scrollbar-width: thin;
   scrollbar-color: var(--scroll-thumb) transparent;
@@ -139,7 +141,7 @@ html::-webkit-scrollbar-thumb:hover {
 
 body {
   width: 500px;
-  max-width: 100%;
+  max-width: 100vw;
   position: relative;
   overflow-x: hidden;
   font-family: var(--font-body);

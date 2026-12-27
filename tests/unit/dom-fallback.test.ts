@@ -3,7 +3,9 @@ import { parseHTML } from 'linkedom';
 import {
   hideExplorePeopleSuggestions,
   hideSuggestedAccountsDom,
+  isHiddenReasonActive,
   isSuggestedAccountCard,
+  pruneInactiveHiddenTags,
   routeRedirectTarget,
 } from '../../src/isolated/dom-fallback';
 import { ATTR } from '../../src/isolated/selectors';
@@ -16,7 +18,12 @@ function docFrom(html: string): Document {
 
 function stateWith(
   preset: ModePreset,
-  overrides: { explore?: boolean; exploreSearchOnly?: boolean; killSwitch?: boolean } = {},
+  overrides: {
+    explore?: boolean;
+    exploreSearchOnly?: boolean;
+    killSwitch?: boolean;
+    modePreset?: ModePreset;
+  } = {},
 ): StateSnapshot {
   const base = MODE_PRESET_FLAGS[preset];
   return {
@@ -31,7 +38,7 @@ function stateWith(
     effectiveProfile: {
       id: 'default',
       name: 'Focus',
-      modePreset: preset,
+      modePreset: overrides.modePreset ?? preset,
       hide: {
         ...base.hide,
         explore: overrides.explore ?? base.hide.explore,
@@ -220,5 +227,57 @@ describe('DOM fallback — suggested accounts', () => {
     `);
     expect(hideSuggestedAccountsDom(doc, '/')).toBe(0);
     expect(doc.querySelectorAll(`[${ATTR.hidden}]`)).toHaveLength(0);
+  });
+
+  it('restores hidden nodes immediately when their flag is turned off', () => {
+    const doc = docFrom(`
+      <div id="suggestion" data-ff-hidden="true" data-ff-reason="suggested_accounts"></div>
+      <div id="tray" data-ff-hidden="true" data-ff-reason="stories_tray"></div>
+      <a id="dm" data-ff-dm-reel-masked="true"></a>
+    `);
+    const state = stateWith('focus_feed');
+    state.effectiveProfile.hide.suggestedAccounts = false;
+    state.effectiveProfile.hide.stories = true;
+    const restored = pruneInactiveHiddenTags(doc, state, '/');
+    expect(restored).toBe(1);
+
+    const suggestion = doc.getElementById('suggestion')!;
+    expect(suggestion.hasAttribute(ATTR.hidden)).toBe(false);
+    expect(suggestion.hasAttribute(ATTR.reason)).toBe(false);
+    const tray = doc.getElementById('tray')!;
+    expect(tray.getAttribute(ATTR.hidden)).toBe('true');
+    expect(doc.getElementById('dm')!.hasAttribute(ATTR.dmReelMasked)).toBe(false);
+  });
+
+  it('keeps route- and flag-specific tags and clears everything on kill switch', () => {
+    expect(
+      isHiddenReasonActive('profile_flagged_reel', stateWith('focus_feed'), '/alice/'),
+    ).toBe(true);
+    expect(isHiddenReasonActive('profile_flagged_reel', stateWith('focus_feed'), '/')).toBe(false);
+    expect(
+      isHiddenReasonActive(
+        'messages_only',
+        stateWith('focus_feed', { modePreset: 'messages_only' }),
+        '/',
+      ),
+    ).toBe(true);
+    expect(
+      isHiddenReasonActive(
+        'messages_only',
+        stateWith('focus_feed', { modePreset: 'messages_only' }),
+        '/direct/inbox/',
+      ),
+    ).toBe(false);
+    expect(isHiddenReasonActive('suggested_accounts', stateWith('focus_feed'), '/explore/')).toBe(
+      false,
+    );
+    expect(
+      isHiddenReasonActive('suggested_accounts', stateWith('focus_feed'), '/explore/people/'),
+    ).toBe(true);
+
+    const doc = docFrom(`<div id="a" data-ff-hidden="true" data-ff-reason="suggested_accounts"></div>`);
+    const killed = stateWith('focus_feed', { killSwitch: true });
+    expect(pruneInactiveHiddenTags(doc, killed, '/')).toBe(1);
+    expect(doc.getElementById('a')!.hasAttribute(ATTR.hidden)).toBe(false);
   });
 });

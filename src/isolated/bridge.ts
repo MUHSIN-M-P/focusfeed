@@ -19,6 +19,7 @@ import {
   type MainToIsolatedMessage,
 } from '../shared/channel';
 import type { StateSnapshot } from '../shared/messages';
+import { snapshotFromRawStore } from '../shared/snapshot';
 
 export function createRulesSnapshot(state: StateSnapshot): MainRulesSnapshot {
   const profile = state.effectiveProfile;
@@ -110,6 +111,18 @@ export function initBridge(): void {
   browser.runtime.onMessage.addListener((raw: unknown) => {
     if (isStateUpdatedMessage(raw)) {
       pushState(raw.state);
+    }
+  });
+
+  // Storage changes are the source of truth: update MAIN rules immediately
+  // even if a tab broadcast is missed or the background worker is restarting.
+  browser.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== 'local' || !('focusfeedStore' in changes)) return;
+    const direct = snapshotFromRawStore(changes.focusfeedStore.newValue);
+    if (direct) {
+      pushState(direct);
+    } else {
+      void syncStateFromBackground(pushState);
     }
   });
 

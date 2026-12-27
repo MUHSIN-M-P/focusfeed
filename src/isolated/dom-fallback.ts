@@ -1,4 +1,5 @@
 import type { StateSnapshot } from '../shared/messages';
+import { snapshotFromRawStore } from '../shared/snapshot';
 import {
   ATTR,
   isDirectMessagesPath,
@@ -43,14 +44,76 @@ export function applyRootAttributes(state: StateSnapshot): void {
   setBoolAttr(root, ATTR.hideStories, effectiveProfile.hide.stories);
 }
 
-function clearAppliedTags(): void {
-  document.querySelectorAll(`[${ATTR.hidden}]`).forEach((el) => {
+function clearAppliedTags(doc: Document = document): void {
+  doc.querySelectorAll(`[${ATTR.hidden}]`).forEach((el) => {
     el.removeAttribute(ATTR.hidden);
     el.removeAttribute(ATTR.reason);
   });
-  document.querySelectorAll(`[${ATTR.dmReelMasked}]`).forEach((el) => {
+  doc.querySelectorAll(`[${ATTR.dmReelMasked}]`).forEach((el) => {
     el.removeAttribute(ATTR.dmReelMasked);
   });
+}
+
+/** Whether a previously applied DOM tag is still justified by the active state. */
+export function isHiddenReasonActive(
+  reason: string | null,
+  state: StateSnapshot,
+  path: string,
+): boolean {
+  if (state.store.killSwitch) return false;
+  const { hide, modePreset } = state.effectiveProfile;
+  switch (reason) {
+    case 'messages_only':
+      return modePreset === 'messages_only' && !isDirectMessagesPath(path);
+    case 'reel_in_feed':
+      return hide.reels && !isDirectMessagesPath(path) && !path.startsWith('/p/');
+    case 'stories_tray':
+      return hide.stories;
+    case 'suggested_accounts':
+      return (
+        hide.suggestedAccounts && (!isExplorePath(path) || isExplorePeoplePath(path))
+      );
+    case 'profile_flagged_reel':
+      return hide.profileFlagged && hide.reels && isProfilePath(path);
+    default:
+      return true;
+  }
+}
+
+/**
+ * Restore DOM nodes whose hide flag was turned off (or whose route changed)
+ * without waiting for a full page reload. Still-active tags stay untouched so
+ * their hidden counter is not incremented again.
+ */
+export function pruneInactiveHiddenTags(
+  doc: Document,
+  state: StateSnapshot,
+  path: string,
+): number {
+  let restored = 0;
+  if (state.store.killSwitch) {
+    const hiddenCount = doc.querySelectorAll(`[${ATTR.hidden}]`).length;
+    clearAppliedTags(doc);
+    return hiddenCount;
+  }
+
+  doc.querySelectorAll(`[${ATTR.hidden}="true"]`).forEach((el) => {
+    const reason = el.getAttribute(ATTR.reason);
+    if (!isHiddenReasonActive(reason, state, path)) {
+      el.removeAttribute(ATTR.hidden);
+      el.removeAttribute(ATTR.reason);
+      restored += 1;
+    }
+  });
+
+  const shouldMaskDmReels =
+    state.effectiveProfile.hide.dmReels && isDirectMessagesPath(path);
+  if (!shouldMaskDmReels) {
+    doc.querySelectorAll(`[${ATTR.dmReelMasked}]`).forEach((el) => {
+      el.removeAttribute(ATTR.dmReelMasked);
+    });
+  }
+  return restored;
 }
 
 function hideElement(el: Element, reason: string): boolean {
@@ -253,6 +316,7 @@ function scanDom(): void {
 
   const { hide, modePreset } = currentState.effectiveProfile;
   const path = window.location.pathname;
+  pruneInactiveHiddenTags(document, currentState, path);
   let newlyHidden = 0;
 
   // Messages-only mode: hide feed articles if user lands on home momentarily.
@@ -330,6 +394,9 @@ function applyState(state: StateSnapshot): void {
     return;
   }
 
+  // Restore nodes hidden by flags that were just turned off; still-enabled
+  // filters keep their tags so they do not flicker or recount.
+  pruneInactiveHiddenTags(document, state, window.location.pathname);
   maybeRedirectBlockedRoute(state);
   scheduleScan();
 }
@@ -369,6 +436,18 @@ export function initDomFallback(): void {
       'state' in raw
     ) {
       applyState((raw as { state: StateSnapshot }).state);
+    }
+  });
+
+  // Fallback: apply storage changes directly so toggles always restore/show
+  // DOM content immediately, even if the tab broadcast is missed.
+  browser.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== 'local' || !('focusfeedStore' in changes)) return;
+    const direct = snapshotFromRawStore(changes.focusfeedStore.newValue);
+    if (direct) {
+      applyState(direct);
+    } else {
+      void fetchAndApplyState();
     }
   });
 
